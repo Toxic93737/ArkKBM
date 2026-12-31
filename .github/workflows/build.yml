@@ -8,28 +8,58 @@ on:
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Show Xcode & iOS SDK info
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          ls -la
+
       - name: Compile ArkKBM.dylib (iOS arm64)
         run: |
+          set -euo pipefail
+          test -f ArkKBM.m
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
           xcrun --sdk iphoneos clang -dynamiclib -arch arm64 \
             -isysroot "$SDK" \
-            -miphoneos-version-min=14.0 \
+            -miphoneos-version-min=15.0 \
             -fobjc-arc \
-            -Wall \
+            -Wall -Wextra \
             -install_name "@rpath/ArkKBM.dylib" \
             -framework Foundation \
             -framework UIKit \
             -framework GameController \
+            -framework QuartzCore \
             -o ArkKBM.dylib ArkKBM.m
           codesign --force --sign - ArkKBM.dylib
+
+      - name: Verify compiled dylib
+        run: |
+          set -euo pipefail
+          test -s ArkKBM.dylib
           ls -lh ArkKBM.dylib
+          FILE_OUT="$(file ArkKBM.dylib)"
+          echo "$FILE_OUT"
+          echo "$FILE_OUT" | grep -q "Mach-O 64-bit dynamically linked shared library arm64"
+          LIPO_OUT="$(lipo -info ArkKBM.dylib)"
+          echo "$LIPO_OUT"
+          echo "$LIPO_OUT" | grep -q "arm64"
+          echo "--- Linked libraries (otool -L) ---"
+          otool -L ArkKBM.dylib
+          otool -L ArkKBM.dylib | grep -q "@rpath/ArkKBM.dylib"
+          echo "--- Code signature ---"
+          codesign -dv --verbose=2 ArkKBM.dylib 2>&1
+          codesign --verify --verbose=2 ArkKBM.dylib 2>&1
+          echo "--- Non-local symbols ---"
+          nm -gU ArkKBM.dylib || true
 
       - name: Upload compiled dylib
         uses: actions/upload-artifact@v4
         with:
           name: ArkKBM-dylib
           path: ArkKBM.dylib
+          if-no-files-found: error
