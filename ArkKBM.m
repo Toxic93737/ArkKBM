@@ -160,6 +160,7 @@ static void ArkKBM_tick(void) {
     GCExtendedGamepad *gp = gVirtualController.extendedGamepad;
     if (!gp || !gPointerLocked) return;
 
+    // Stick gauche (déplacement)
     float mx = (gKeyD ? 1.0f : 0.0f) - (gKeyA ? 1.0f : 0.0f);
     float my = (gKeyW ? 1.0f : 0.0f) - (gKeyS ? 1.0f : 0.0f);
     float len = sqrtf(mx * mx + my * my);
@@ -169,6 +170,7 @@ static void ArkKBM_tick(void) {
     }
     ArkKBM_setStick(gp.leftThumbstick, mx, my);
 
+    // Stick droit (caméra souris : remis à zéro à chaque image pour arrêter la rotation)
     float rx = ArkKBM_clamp(gMouseAccumX * kMouseSensitivity, -1.0f, 1.0f);
     float ryRaw = gMouseAccumY * kMouseSensitivity;
     if (kInvertMouseY) ryRaw = -ryRaw;
@@ -177,6 +179,7 @@ static void ArkKBM_tick(void) {
     gMouseAccumY = 0.0f;
     ArkKBM_setStick(gp.rightThumbstick, rx, ry);
 
+    // Boutons
     ArkKBM_setButton(gp.buttonA,              gBtnSpace   ? 1.0f : 0.0f);
     ArkKBM_setButton(gp.leftThumbstickButton, gBtnShift   ? 1.0f : 0.0f);
     ArkKBM_setButton(gp.buttonY,              gBtnE       ? 1.0f : 0.0f);
@@ -193,6 +196,10 @@ static void ArkKBM_attachKeyboard(GCKeyboard *kb) {
     if (!kb || !kb.keyboardInput) return;
     kb.handlerQueue = dispatch_get_main_queue();
     kb.keyboardInput.keyChangedHandler = ^(GCKeyboardInput *input, GCControllerButtonInput *key, GCKeyCode keyCode, BOOL pressed) {
+        (void)input;
+        (void)key;
+
+        // Tab bascule toujours entre mode caméra (verrouillé) et mode curseur (menus)
         if (keyCode == GCKeyCodeTab) {
             if (pressed) {
                 gPointerLocked = !gPointerLocked;
@@ -206,22 +213,20 @@ static void ArkKBM_attachKeyboard(GCKeyboard *kb) {
 
         if (!gPointerLocked) return;
 
-        // GCKeyCode suit les positions physiques US : sur AZERTY, KeyW = Z, KeyA = Q, KeyQ = A
-        switch (keyCode) {
-            case GCKeyCodeKeyW:      gKeyW     = pressed; break;
-            case GCKeyCodeKeyA:      gKeyA     = pressed; break;
-            case GCKeyCodeKeyS:      gKeyS     = pressed; break;
-            case GCKeyCodeKeyD:      gKeyD     = pressed; break;
-            case GCKeyCodeSpacebar:  gBtnSpace = pressed; break;
-            case GCKeyCodeLeftShift: gBtnShift = pressed; break;
-            case GCKeyCodeKeyE:      gBtnE     = pressed; break;
-            case GCKeyCodeKeyR:      gBtnR     = pressed; break;
-            case GCKeyCodeKeyC:      gBtnC     = pressed; break;
-            case GCKeyCodeKeyF:      gBtnF     = pressed; break;
-            case GCKeyCodeKeyQ:      gBtnQ     = pressed; break;
-            case GCKeyCodeKeyI:      gBtnI     = pressed; break;
-            default: break;
-        }
+        // QWERTZ physique : W/A/S/D/Q/E/R/C/F/I identiques à l'US
+        // (seules Y et Z sont inversées : physique Z = GCKeyCodeKeyY, physique Y = GCKeyCodeKeyZ)
+        if (keyCode == GCKeyCodeKeyW)           { gKeyW     = pressed; } // QWERTZ: W
+        else if (keyCode == GCKeyCodeKeyA)      { gKeyA     = pressed; } // QWERTZ: A
+        else if (keyCode == GCKeyCodeKeyS)      { gKeyS     = pressed; } // QWERTZ: S
+        else if (keyCode == GCKeyCodeKeyD)      { gKeyD     = pressed; } // QWERTZ: D
+        else if (keyCode == GCKeyCodeSpacebar)  { gBtnSpace = pressed; } // Espace
+        else if (keyCode == GCKeyCodeLeftShift) { gBtnShift = pressed; } // Shift gauche
+        else if (keyCode == GCKeyCodeKeyE)      { gBtnE     = pressed; } // QWERTZ: E
+        else if (keyCode == GCKeyCodeKeyR)      { gBtnR     = pressed; } // QWERTZ: R
+        else if (keyCode == GCKeyCodeKeyC)      { gBtnC     = pressed; } // QWERTZ: C
+        else if (keyCode == GCKeyCodeKeyF)      { gBtnF     = pressed; } // QWERTZ: F
+        else if (keyCode == GCKeyCodeKeyQ)      { gBtnQ     = pressed; } // QWERTZ: Q
+        else if (keyCode == GCKeyCodeKeyI)      { gBtnI     = pressed; } // QWERTZ: I
     };
 }
 
@@ -229,16 +234,21 @@ static void ArkKBM_attachMouse(GCMouse *mouse) {
     if (!mouse || !mouse.mouseInput) return;
     mouse.handlerQueue = dispatch_get_main_queue();
     mouse.mouseInput.mouseMovedHandler = ^(GCMouseInput *input, float deltaX, float deltaY) {
+        (void)input;
         if (!gPointerLocked) return;
         gMouseAccumX += deltaX;
         gMouseAccumY += deltaY;
     };
     mouse.mouseInput.leftButton.pressedChangedHandler = ^(GCControllerButtonInput *btn, float value, BOOL pressed) {
+        (void)btn;
+        (void)value;
         if (!gPointerLocked) return;
         gMouseLeft = pressed;
     };
     if (mouse.mouseInput.rightButton) {
         mouse.mouseInput.rightButton.pressedChangedHandler = ^(GCControllerButtonInput *btn, float value, BOOL pressed) {
+            (void)btn;
+            (void)value;
             if (!gPointerLocked) return;
             gMouseRight = pressed;
         };
@@ -283,18 +293,21 @@ static void ArkKBM_setupAfterLaunch(void) {
         ArkKBM_attachKeyboard(note.object);
     }];
     [nc addObserverForName:GCKeyboardDidDisconnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+        (void)note;
         ArkKBM_resetAllInputs();
     }];
     [nc addObserverForName:GCMouseDidConnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         ArkKBM_attachMouse(note.object);
     }];
     [nc addObserverForName:GCMouseDidDisconnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+        (void)note;
         gMouseAccumX = 0.0f;
         gMouseAccumY = 0.0f;
         gMouseLeft = NO;
         gMouseRight = NO;
     }];
     [nc addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+        (void)note;
         gPointerLocked = NO;
         ArkKBM_resetAllInputs();
         ArkKBM_updatePointerLock();
@@ -327,6 +340,7 @@ static void ArkKBM_init(void) {
                                                       object:nil
                                                        queue:[NSOperationQueue mainQueue]
                                                   usingBlock:^(NSNotification *note) {
+        (void)note;
         static dispatch_once_t onceToken;
         dispatch_once(&onceToken, ^{
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
