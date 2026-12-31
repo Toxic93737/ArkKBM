@@ -34,6 +34,7 @@ jobs:
             -framework UIKit \
             -framework GameController \
             -framework QuartzCore \
+            -framework CoreGraphics \
             -o ArkKBM.dylib ArkKBM.m
           codesign --force --sign - ArkKBM.dylib
 
